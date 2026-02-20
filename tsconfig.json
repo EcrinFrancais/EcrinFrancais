@@ -1,0 +1,233 @@
+import React, { useState, Suspense } from 'react';
+import { vinsConfig } from '../data/vinsConfig';
+import { Canvas } from '@react-three/fiber';
+// NOUVEAU : Import de useTexture pour charger l'image du bois
+import { OrbitControls, Environment, ContactShadows, useTexture } from '@react-three/drei';
+import * as THREE from 'three';
+
+// --- LE MOTEUR 3D : CRÉATION DU COFFRET SUR MESURE ---
+function Coffret3D({ taille, mesures, essence, finition, couleurLaque }) {
+  // 1. Chargement d'une vraie texture de bois (hébergée en ligne pour le test)
+  const woodTexture = useTexture('https://raw.githubusercontent.com/mrdoob/three.js/master/examples/textures/hardwood2_diffuse.jpg');
+  woodTexture.wrapS = woodTexture.wrapT = THREE.RepeatWrapping;
+
+  // 2. Calcul des dimensions (Bouteille par défaut)
+  let dims = [0.9, 3.3, 0.9]; 
+  if (taille === 'magnum') dims = [1.2, 3.8, 1.2]; 
+  if (taille === 'jeroboam') dims = [1.6, 4.8, 1.6]; 
+  if (taille === 'rehoboam') dims = [1.8, 5.3, 1.8]; 
+  if (taille === 'sur_mesure') {
+    const L = mesures.L ? mesures.L / 10 : 1;
+    const l = mesures.l ? mesures.l / 10 : 1;
+    const h = mesures.h ? mesures.h / 10 : 3.3;
+    dims = [L, h, l]; 
+  }
+
+  // Pour que le grain du bois ne s'étire pas bizarrement sur les grandes boîtes
+  woodTexture.repeat.set(dims[0], dims[1] / 2);
+
+  // 3. Calcul de la TEINTE selon l'essence
+  let color = '#a67b5b'; // Chêne par défaut
+  if (essence === 'Ébène') color = '#2b2b2b'; // Presque noir, mais laisse voir le grain
+  if (essence === 'Noyer') color = '#4a3018'; // Marron foncé profond
+  if (essence === 'Pin') color = '#e0c097'; // Très clair, jaunâtre
+  if (essence === 'Peuplier') color = '#f0d9b5'; // Très clair, blanchâtre
+  if (essence === 'Érable') color = '#ffdb99'; // Clair, doré
+  if (essence === 'Palissandre') color = '#5e2118'; // Reflets rouges profonds
+  if (essence === 'Merisier') color = '#8b3a2b'; // Reflets chauds, orangé-rouge
+  
+  if (finition === 'Laque') color = couleurLaque;
+
+  // 4. Brillance et Laque
+  const estBrillant = finition === 'Vernis brillant' || finition === 'Laque';
+  // Si c'est de la laque, on supprime la texture de bois !
+  const textureAAppliquer = finition === 'Laque' ? null : woodTexture;
+
+  return (
+    <group position={[0, 0, 0]}>
+      <mesh castShadow receiveShadow position={[0, dims[1] / 2 - 1.5, 0]}>
+        <boxGeometry args={dims} />
+        <meshStandardMaterial 
+          map={textureAAppliquer} // 👈 Application de la texture photo ici !
+          color={color} 
+          roughness={estBrillant ? 0.1 : 0.7} 
+          metalness={estBrillant ? 0.2 : 0} 
+        />
+      </mesh>
+    </group>
+  );
+}
+
+// --- LA PAGE D'INTERFACE ---
+export default function ConfiguratorPage({ onStart, univers }) {
+  const [taille, setTaille] = useState('bouteille');
+  const [mesures, setMesures] = useState({ L: '', l: '', h: '' });
+  const [essence, setEssence] = useState(vinsConfig.essences[0]);
+  const [finition, setFinition] = useState(vinsConfig.finitions[0]);
+  const [couleurLaque, setCouleurLaque] = useState('#000000');
+  const [cales, setCales] = useState(vinsConfig.cales[0]);
+  const [couleurVelours, setCouleurVelours] = useState(vinsConfig.veloursColors[0]);
+  const [fermeture, setFermeture] = useState(vinsConfig.fermetures[0]);
+  const [gravureType, setGravureType] = useState(vinsConfig.gravureTypes[0]);
+  const [gravureLoc, setGravureLoc] = useState(vinsConfig.gravureLocalisations[0]);
+  const [quantite, setQuantite] = useState(1);
+
+  return (
+    <div style={styles.pageContainer}>
+      
+      {/* 🟢 ZONE GAUCHE : MENUS */}
+      <div style={styles.leftPanel}>
+        <div style={styles.header}>
+          <button onClick={onStart} style={styles.backButton}>← Retour</button>
+          <div style={styles.logoContainer}>
+            <span style={styles.logoText}>L'ÉCRIN FRANÇAIS</span>
+          </div>
+          <div style={{ width: '60px' }}></div>
+        </div>
+
+        <div style={styles.configContainer}>
+          <h1 style={styles.title}>Vins & Spiritueux</h1>
+
+          <div style={styles.cleanGrid}>
+            
+            {/* TAILLE */}
+            <div style={styles.fieldGroup}>
+              <label style={styles.label}>Taille du coffret</label>
+              <select value={taille} onChange={(e) => setTaille(e.target.value)} style={styles.minimalSelect}>
+                {vinsConfig.tailles.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+              </select>
+              {taille === 'sur_mesure' && (
+                <div style={styles.inlineInputs}>
+                  <input type="number" placeholder="L(cm)" onChange={e => setMesures({...mesures, L: e.target.value})} style={styles.minimalInput} />
+                  <input type="number" placeholder="l(cm)" onChange={e => setMesures({...mesures, l: e.target.value})} style={styles.minimalInput} />
+                  <input type="number" placeholder="H(cm)" onChange={e => setMesures({...mesures, h: e.target.value})} style={styles.minimalInput} />
+                </div>
+              )}
+            </div>
+
+            {/* MATÉRIAUX */}
+            <div style={styles.fieldGroup}>
+              <label style={styles.label}>Essence de bois</label>
+              <select value={essence} onChange={(e) => setEssence(e.target.value)} style={styles.minimalSelect}>
+                {vinsConfig.essences.map((b) => <option key={b} value={b}>{b}</option>)}
+              </select>
+            </div>
+
+            <div style={styles.fieldGroup}>
+              <label style={styles.label}>Finition</label>
+              <select value={finition} onChange={(e) => setFinition(e.target.value)} style={styles.minimalSelect}>
+                {vinsConfig.finitions.map((f) => <option key={f} value={f}>{f}</option>)}
+              </select>
+              {finition === 'Laque' && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginTop: '10px' }}>
+                  <label style={styles.label}>Couleur :</label>
+                  <input type="color" value={couleurLaque} onChange={(e) => setCouleurLaque(e.target.value)} style={styles.colorPicker} />
+                </div>
+              )}
+            </div>
+
+            {/* INTÉRIEUR & FERMETURE */}
+            <div style={styles.fieldGroup}>
+              <label style={styles.label}>Aménagement</label>
+              <select value={cales} onChange={(e) => setCales(e.target.value)} style={styles.minimalSelect}>
+                {vinsConfig.cales.map((c) => <option key={c} value={c}>{c}</option>)}
+              </select>
+              {cales === 'Velours' && (
+                <select value={couleurVelours} onChange={(e) => setCouleurVelours(e.target.value)} style={{ ...styles.minimalSelect, marginTop: '10px' }}>
+                  {vinsConfig.veloursColors.map((c) => <option key={c} value={c}>{c}</option>)}
+                </select>
+              )}
+            </div>
+
+            <div style={styles.fieldGroup}>
+              <label style={styles.label}>Fermeture</label>
+              <select value={fermeture} onChange={(e) => setFermeture(e.target.value)} style={styles.minimalSelect}>
+                {vinsConfig.fermetures.map((f) => <option key={f} value={f}>{f}</option>)}
+              </select>
+            </div>
+
+            {/* GRAVURE */}
+            <div style={styles.fieldGroup}>
+              <label style={styles.label}>Gravure</label>
+              <select value={gravureType} onChange={(e) => setGravureType(e.target.value)} style={styles.minimalSelect}>
+                {vinsConfig.gravureTypes.map((g) => <option key={g} value={g}>{g}</option>)}
+              </select>
+            </div>
+            
+            {gravureType !== 'Aucune' && (
+              <div style={styles.fieldGroup}>
+                <label style={styles.label}>Emplacement & Texte</label>
+                <select value={gravureLoc} onChange={(e) => setGravureLoc(e.target.value)} style={styles.minimalSelect}>
+                  {vinsConfig.gravureLocalisations.map((l) => <option key={l} value={l}>{l}</option>)}
+                </select>
+                <input type="text" placeholder="Saisir le texte..." style={{ ...styles.minimalInput, marginTop: '10px' }} />
+              </div>
+            )}
+
+          </div>
+
+          <div style={styles.footer}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '15px' }}>
+              <label style={styles.label}>Quantité :</label>
+              <input type="number" min="1" value={quantite} onChange={(e) => setQuantite(e.target.value)} style={{ ...styles.minimalInput, width: '60px', textAlign: 'center' }} />
+            </div>
+            <button style={styles.orderButton}>Ajouter au panier</button>
+          </div>
+        </div>
+      </div>
+
+      {/* 🔴 ZONE DROITE : VUE 3D */}
+      <div style={styles.rightPanel3D}>
+        <div style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', cursor: 'grab' }}>
+          
+          <Canvas camera={{ position: [0, 2, 8], fov: 45 }}>
+            <ambientLight intensity={0.5} />
+            <spotLight position={[5, 10, 5]} angle={0.2} penumbra={1} intensity={1} castShadow />
+            
+            <Suspense fallback={<HtmlCenter>Chargement de la texture 3D...</HtmlCenter>}>
+              <Coffret3D 
+                taille={taille} mesures={mesures} essence={essence} finition={finition} couleurLaque={couleurLaque} 
+              />
+              <ContactShadows position={[0, -2, 0]} opacity={0.6} scale={15} blur={2} far={4} />
+              <Environment preset="city" />
+            </Suspense>
+
+            <OrbitControls makeDefault minPolarAngle={0} maxPolarAngle={Math.PI / 2 + 0.1} />
+          </Canvas>
+          
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Petit composant d'aide pour afficher le texte de chargement de la 3D
+function HtmlCenter({ children }) {
+  return (
+    <mesh>
+      <boxGeometry args={[0,0,0]}/>
+      <meshBasicMaterial />
+    </mesh>
+  );
+}
+
+// --- STYLES CSS "LUXE MINIMALISTE" ---
+const styles = {
+  pageContainer: { display: 'flex', height: '100vh', width: '100vw', backgroundColor: '#050505', color: '#eaeaea', fontFamily: '"Optima", "Didot", "Helvetica Neue", sans-serif', overflow: 'hidden' },
+  leftPanel: { width: '65%', display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '30px', overflowY: 'auto' },
+  rightPanel3D: { width: '35%', backgroundColor: '#0a0a0a', borderLeft: '1px solid #1a1a1a', position: 'relative' },
+  header: { width: '100%', display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' },
+  logoText: { fontFamily: '"Didot", "Times New Roman", serif', fontSize: '1.5rem', letterSpacing: '5px', color: '#fff', textTransform: 'uppercase' },
+  backButton: { background: 'none', border: 'none', color: '#666', cursor: 'pointer', fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: '1px' },
+  configContainer: { width: '100%', maxWidth: '700px', display: 'flex', flexDirection: 'column', flex: 1 },
+  title: { fontFamily: '"Didot", "Times New Roman", serif', fontSize: '2rem', fontWeight: 'normal', letterSpacing: '2px', color: '#d4af37', marginBottom: '30px', borderBottom: '1px solid #1a1a1a', paddingBottom: '15px' },
+  cleanGrid: { display: 'grid', gridTemplateColumns: '1fr 1fr', columnGap: '60px', rowGap: '25px' },
+  fieldGroup: { display: 'flex', flexDirection: 'column' },
+  label: { fontSize: '0.7rem', textTransform: 'uppercase', letterSpacing: '2px', color: '#888', marginBottom: '10px' },
+  minimalSelect: { width: '100%', backgroundColor: 'transparent', color: '#fff', border: 'none', borderBottom: '1px solid #333', padding: '5px 0 10px 0', fontSize: '0.95rem', outline: 'none', cursor: 'pointer', appearance: 'none' },
+  minimalInput: { width: '100%', backgroundColor: 'transparent', color: '#fff', border: 'none', borderBottom: '1px solid #333', padding: '5px 0 10px 0', fontSize: '0.95rem', outline: 'none' },
+  inlineInputs: { display: 'flex', gap: '10px', marginTop: '10px' },
+  colorPicker: { background: 'none', border: 'none', cursor: 'pointer', height: '25px', width: '25px', padding: 0 },
+  footer: { marginTop: '30px', paddingTop: '20px', borderTop: '1px solid #1a1a1a', display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingBottom: '20px' },
+  orderButton: { backgroundColor: '#d4af37', color: '#000', border: 'none', padding: '15px 40px', fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: '2px', cursor: 'pointer', fontWeight: 'bold' }
+};
